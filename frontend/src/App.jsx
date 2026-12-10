@@ -5,26 +5,73 @@ import './App.css';
 const API_URL = `${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/products`;
 
 const ACCOUNTS = {
-  james: { name: 'James', fullName: 'James D.', initials: 'JD', role: 'Administrator' },
-  muriel: { name: 'Muriel', fullName: 'Muriel', initials: 'MU', role: 'Inventory Manager' },
+  james: {
+    fullName: 'James D.',
+    email: 'james@stockflow.demo',
+    phone: '',
+    role: 'Administrator',
+  },
+  muriel: {
+    fullName: 'Muriel',
+    email: 'muriel@stockflow.demo',
+    phone: '',
+    role: 'Inventory Manager',
+  },
 };
+
+const SAMPLE_PRODUCTS = [
+  { name: 'Mechanical Keyboard', quantity: 18, price: 2499 },
+  { name: 'Wireless Mouse', quantity: 24, price: 899 },
+  { name: 'USB-C Hub', quantity: 12, price: 1499 },
+  { name: '24-inch Monitor', quantity: 8, price: 7499 },
+  { name: 'HD Webcam', quantity: 15, price: 2199 },
+  { name: 'Wireless Headset', quantity: 10, price: 3299 },
+  { name: 'Laptop Stand', quantity: 20, price: 1199 },
+  { name: 'HDMI Cable', quantity: 30, price: 399 },
+];
 
 function App() {
   const [page, setPage] = useState('landing');
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [seedingSamples, setSeedingSamples] = useState(false);
   const [search, setSearch] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [formData, setFormData] = useState({ name: '', quantity: '', price: '' });
   const [editId, setEditId] = useState(null);
+  const [profiles, setProfiles] = useState(() => {
+    const saved = localStorage.getItem('stockflow-profiles');
+    return saved ? { ...ACCOUNTS, ...JSON.parse(saved) } : ACCOUNTS;
+  });
   const [accountKey, setAccountKey] = useState(() => {
     const saved = localStorage.getItem('stockflow-account');
     return saved === 'muriel' ? 'muriel' : 'james';
   });
+  const [profileForm, setProfileForm] = useState({ fullName: '', email: '', phone: '' });
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
-  const currentAccount = ACCOUNTS[accountKey];
+  const currentProfile = profiles[accountKey];
+  const initials = currentProfile.fullName
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.charAt(0))
+    .join('')
+    .toUpperCase();
+  const currentAccount = {
+    ...currentProfile,
+    name: currentProfile.fullName.trim().split(/\s+/)[0],
+    initials,
+  };
+
+  useEffect(() => {
+    setProfileForm({
+      fullName: currentProfile.fullName,
+      email: currentProfile.email,
+      phone: currentProfile.phone,
+    });
+  }, [accountKey, currentProfile.email, currentProfile.fullName, currentProfile.phone]);
 
   const fetchProducts = async () => {
     try {
@@ -115,6 +162,40 @@ function App() {
     }
   };
 
+  const handleProfileSave = (event) => {
+    event.preventDefault();
+    const updatedProfile = {
+      ...currentProfile,
+      fullName: profileForm.fullName.trim(),
+      email: profileForm.email.trim(),
+      phone: profileForm.phone.trim(),
+    };
+    const updatedProfiles = { ...profiles, [accountKey]: updatedProfile };
+
+    localStorage.setItem('stockflow-profiles', JSON.stringify(updatedProfiles));
+    setProfiles(updatedProfiles);
+    setNotice('Profile saved in this browser.');
+    setError('');
+  };
+
+  const handleAddSampleProducts = async () => {
+    setSeedingSamples(true);
+    setError('');
+    setNotice('');
+
+    try {
+      await Promise.all(SAMPLE_PRODUCTS.map((product) => axios.post(API_URL, product)));
+      await fetchProducts();
+      setNotice('Sample products added to your inventory.');
+    } catch (error) {
+      console.error('Error adding sample products:', error);
+      await fetchProducts();
+      setError(error.response?.data?.message || 'Could not add the sample products.');
+    } finally {
+      setSeedingSamples(false);
+    }
+  };
+
   const totalUnits = products.reduce((sum, product) => sum + Number(product.quantity), 0);
   const inventoryValue = products.reduce(
     (sum, product) => sum + Number(product.quantity) * Number(product.price),
@@ -202,6 +283,9 @@ function App() {
           <button className={page === 'products' ? 'nav-link active' : 'nav-link'} onClick={() => setPage('products')}>
             <span className="nav-icon">▦</span> Products
           </button>
+          <button className={page === 'profile' ? 'nav-link active' : 'nav-link'} onClick={() => setPage('profile')}>
+            <span className="nav-icon">◉</span> Profile
+          </button>
         </nav>
 
         <div className="account-switcher">
@@ -213,14 +297,14 @@ function App() {
 
           {accountMenuOpen && (
             <div className="account-menu">
-              {Object.entries(ACCOUNTS).map(([key, account]) => (
+              {Object.entries(profiles).map(([key, account]) => (
                 <button
                   key={key}
                   className={`account-option ${accountKey === key ? 'active' : ''}`}
                   onClick={() => switchAccount(key)}
                 >
-                  <span className="account-initials">{account.initials}</span>
-                  <span className="account-name">{account.name}</span>
+                  <span className="account-initials">{account.fullName.split(/\s+/).map((part) => part.charAt(0)).slice(0, 2).join('').toUpperCase()}</span>
+                  <span className="account-name">{account.fullName}</span>
                 </button>
               ))}
             </div>
@@ -311,6 +395,60 @@ function App() {
               </article>
             </div>
           </section>
+        ) : page === 'profile' ? (
+          <section className="page">
+            <div className="page-heading">
+              <div>
+                <p className="eyebrow">ACCOUNT</p>
+                <h1>Your profile</h1>
+                <p className="subtitle">Manage the profile details shown in StockFlow.</p>
+              </div>
+            </div>
+
+            <div className="profile-layout">
+              <article className="panel profile-summary">
+                <div className="profile-avatar">{currentAccount.initials}</div>
+                <h2>{currentAccount.fullName}</h2>
+                <p>{currentAccount.role}</p>
+                <span>{currentAccount.email}</span>
+              </article>
+
+              <article className="panel profile-form-panel">
+                <div className="panel-header"><h2>Personal information</h2></div>
+                <form onSubmit={handleProfileSave}>
+                  <label>Full name
+                    <input
+                      type="text"
+                      value={profileForm.fullName}
+                      onChange={(event) => setProfileForm({ ...profileForm, fullName: event.target.value })}
+                      required
+                    />
+                  </label>
+                  <label>Email address
+                    <input
+                      type="email"
+                      value={profileForm.email}
+                      onChange={(event) => setProfileForm({ ...profileForm, email: event.target.value })}
+                      required
+                    />
+                  </label>
+                  <label>Phone number
+                    <input
+                      type="tel"
+                      placeholder="Optional"
+                      value={profileForm.phone}
+                      onChange={(event) => setProfileForm({ ...profileForm, phone: event.target.value })}
+                    />
+                  </label>
+                  <label>Role
+                    <input type="text" value={currentAccount.role} readOnly />
+                  </label>
+                  <button type="submit" className="primary-button">Save profile</button>
+                  <p className="profile-note">Profile details are saved in this browser. Sign-in and account security are not configured.</p>
+                </form>
+              </article>
+            </div>
+          </section>
         ) : (
           <section className="page">
             <div className="page-heading">
@@ -346,7 +484,21 @@ function App() {
                 </div>
 
                 {loading ? <p className="empty-state">Loading products...</p> : filteredProducts.length === 0 ? (
-                  <p className="empty-state">{products.length ? 'No products match your search.' : 'Your inventory is empty.'}</p>
+                  products.length ? (
+                    <p className="empty-state">No products match your search.</p>
+                  ) : (
+                    <div className="empty-state sample-empty-state">
+                      <p>Your inventory is empty. Add a few example products to get started.</p>
+                      <button
+                        type="button"
+                        className="primary-button"
+                        onClick={handleAddSampleProducts}
+                        disabled={seedingSamples}
+                      >
+                        {seedingSamples ? 'Adding examples...' : 'Add sample products'}
+                      </button>
+                    </div>
+                  )
                 ) : (
                   <div className="table-wrap">
                     <table>
